@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 Dirk Nehring <dnehring@gmx.net>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# .clippy.toml
+#
+# cargo clippy --all-targets --all-features
+
+# Allow `.expect()` and `.unwrap()` inside #[cfg(test)] modules/tests:
+allow-expect-in-tests = true
+allow-unwrap-in-tests = true

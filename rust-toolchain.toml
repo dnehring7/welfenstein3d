@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Dirk Nehring <dnehring@gmx.net>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+[toolchain]
+channel = "1.101.0"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]

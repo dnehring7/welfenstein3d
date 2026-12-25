@@ -1,0 +1,106 @@
+# SPDX-FileCopyrightText: 2026 Dirk Nehring <dnehring@gmx.net>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+[workspace]
+resolver = "2"
+members = [
+    "crates/welf-assets",
+    "crates/welf-core",
+    "crates/welf-native",
+    "crates/welf-render",
+    "crates/welf-wasm",
+]
+
+[workspace.package]
+authors = ["Dirk Nehring <dnehring@gmx.net>"]
+edition = "2021"
+license = "AGPL-3.0-only"
+rust-version = "1.101.0"
+publish = false
+
+[workspace.lints.rust]
+# Groups carry priority = -1 so individual overrides below win.
+future_incompatible = { level = "deny", priority = -1 }
+
+# --- Safety ---
+unsafe_code = "forbid"
+
+# --- Dependencies ---
+unused_crate_dependencies = "warn"
+
+# --- Coverage tooling ---
+# Register both Tarpaulin cfg names for check-cfg. This does not enable them.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(tarpaulin)', 'cfg(tarpaulin_include)'] }
+
+# --- Code Hygiene ---
+dead_code = "warn"
+unused_imports = "warn"
+explicit_outlives_requirements = "warn"
+macro_use_extern_crate = "warn"
+
+# --- Documentation ---
+missing_docs = "warn"
+
+# --- Debuggability ---
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+# Groups carry priority = -1 so individual overrides below win.
+cargo = { level = "warn", priority = -1 }
+complexity = { level = "warn", priority = -1 }
+correctness = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+nursery = { level = "allow", priority = -1 }
+
+# --- Safety & Robustness ---
+expect_used = "deny"
+large_stack_arrays = "warn"
+panic = "warn"
+unwrap_used = "deny"
+
+# --- Dependencies & Imports ---
+enum_glob_use = "deny"
+multiple_crate_versions = "allow"
+wildcard_imports = "deny"
+
+# --- Code Hygiene & Process ---
+dbg_macro = "deny"
+redundant_pub_crate = "warn"
+todo = "deny"
+unnecessary_wraps = "deny"
+
+# --- Code Layout & Complexity ---
+too_many_lines = "warn"
+
+# --- Performance ---
+box_collection = "deny"
+missing_const_for_fn = "deny"
+
+# --- Documentation ---
+missing_docs_in_private_items = "warn"
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
+
+# --- Style & Readability ---
+use_self = "warn"
+
+# Keep game code readable; these pedantic rules are noise for this project.
+module_name_repetitions = "allow"
+cast_possible_truncation = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+cast_possible_wrap = "allow"
+similar_names = "allow"
+struct_excessive_bools = "allow"
+too_many_arguments = "allow"
+single_char_lifetime_names = "allow"
+single_char_pattern = "allow"
+many_single_char_names = "allow"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

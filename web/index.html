@@ -1,0 +1,43 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 Dirk Nehring <dnehring@gmx.net>
+     SPDX-License-Identifier: AGPL-3.0-only -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Welfenstein 3D</title>
+  <meta name="description" content="A Rust and WebAssembly raycasting game with support for registered .WL6 data." />
+  <link rel="stylesheet" href="style.css?v=1" />
+</head>
+<body>
+  <main id="stage">
+    <div id="frame">
+      <canvas id="game" width="960" height="540" aria-label="Game viewport and status display"></canvas>
+      <div id="hud" class="sr-only" hidden>
+        <span id="status"></span>
+      </div>
+      <div id="overlay">
+        <h1 id="overlay-title">Welfenstein 3D</h1>
+        <img id="menu-art" alt="" hidden />
+        <p id="overlay-body">Loading…</p>
+        <div id="volume-control" hidden>
+          <label for="volume">Volume</label>
+          <input id="volume" type="range" min="0" max="200" value="100" />
+          <output id="volume-level" for="volume">100%</output>
+        </div>
+        <div id="menu"></div>
+        <p id="overlay-hint"></p>
+      </div>
+      <div id="load-error" hidden>
+        <h1>Could not start</h1>
+        <p>The WebAssembly module failed to load. Serve this folder over
+        HTTP (for example <code>python -m http.server 8000 --directory web</code>) and reload.</p>
+      </div>
+    </div>
+  </main>
+  <script type="importmap">
+    { "imports": { "./pkg/welf_wasm.js": "./pkg/welf_wasm.js?v=1" } }
+  </script>
+  <script type="module" src="app.js?v=1"></script>
+</body>
+</html>

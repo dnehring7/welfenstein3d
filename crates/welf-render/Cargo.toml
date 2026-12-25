@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 Dirk Nehring <dnehring@gmx.net>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+[package]
+name = "welf-render"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Platform-independent 320x180 software renderer: raycast walls, sprites, weapons"
+
+[lints]
+workspace = true
+
+[dependencies]
+welf-core = { path = "../welf-core" }
+welf-assets = { path = "../welf-assets" }

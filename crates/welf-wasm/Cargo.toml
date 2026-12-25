@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: 2026 Dirk Nehring <dnehring@gmx.net>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+[package]
+name = "welf-wasm"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "WebAssembly bindings: Canvas 2D rendering, WL6 audio playback and browser input"
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+welf-core = { path = "../welf-core" }
+welf-assets = { path = "../welf-assets" }
+welf-render = { path = "../welf-render" }
+console_error_panic_hook = "0.1"
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = [
+    "AudioBuffer",
+    "AudioBufferSourceNode",
+    "AudioContext",
+    "AudioDestinationNode",
+    "AudioNode",
+    "AudioParam",
+    "AudioScheduledSourceNode",
+    "BaseAudioContext",
+    "CanvasRenderingContext2d",
+    "Document",
+    "DomTokenList",
+    "Element",
+    "HtmlButtonElement",
+    "NodeList",
+    "Event",
+    "EventTarget",
+    "GainNode",
+    "HtmlCanvasElement",
+    "HtmlCollection",
+    "HtmlElement",
+    "HtmlInputElement",
+    "HtmlOutputElement",
+    "ImageData",
+    "KeyboardEvent",
+    "MouseEvent",
+    "Storage",
+    "Window",
+] }
+js-sys = "0.3"

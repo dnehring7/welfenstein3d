@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 Dirk Nehring <dnehring@gmx.net>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+[package]
+name = "welf-native"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Native desktop binary using the shared WL6 game data and minifb"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "welf-native"
+path = "src/main.rs"
+
+[dependencies]
+welf-core = { path = "../welf-core" }
+welf-assets = { path = "../welf-assets" }
+welf-render = { path = "../welf-render" }
+minifb = "0.29"
+rodio = { version = "0.23", default-features = false, features = ["playback"] }
+tempfile = "3"

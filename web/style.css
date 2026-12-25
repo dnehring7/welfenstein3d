@@ -1,0 +1,121 @@
+/* SPDX-FileCopyrightText: 2026 Dirk Nehring <dnehring@gmx.net>
+ * SPDX-License-Identifier: AGPL-3.0-only */
+
+:root {
+  color-scheme: dark;
+  color: #dceae8;
+  background: #070d11;
+  font: 14px/1.5 ui-monospace, monospace;
+  --accent: #7ff5e0;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  margin: 0;
+  padding: clamp(8px, 2vw, 24px);
+}
+
+#stage { width: min(100%, calc((100svh - 52px) * 16 / 9)); }
+
+#frame {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid #26424b;
+  border-radius: 6px;
+  box-shadow: 0 16px 48px #0009;
+}
+
+#game {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: #0a141c;
+  cursor: crosshair;
+  image-rendering: pixelated;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+#overlay, #load-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: safe center;
+  gap: 8px;
+  overflow: auto;
+  padding: clamp(12px, 2vw, 24px);
+  text-align: center;
+  background: #08151bd9;
+}
+
+[hidden] { display: none !important; }
+
+#overlay.main-menu {
+  place-content: safe center start;
+  text-align: left;
+  background: linear-gradient(90deg, #08151b 0%, #0a1921 34%, #09181f40 82%);
+}
+
+#overlay.demo-menu {
+  place-content: safe end center;
+  background: linear-gradient(transparent 55%, #08151be8);
+}
+
+h1, p { margin: 0; }
+
+#overlay h1, #load-error h1 {
+  color: var(--accent);
+  font-size: clamp(22px, 5vw, 66px);
+  line-height: 1;
+  text-wrap: balance;
+}
+
+#overlay-body, #load-error p { max-width: 46ch; }
+#overlay-body { white-space: pre-line; }
+#overlay-hint { color: #afc8ca; font-size: 13px; }
+
+#volume-control {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+#overlay.main-menu #volume-control { justify-content: start; }
+#volume { accent-color: var(--accent); width: min(105px, 30vw); }
+#volume-level { min-width: 4ch; }
+
+#menu { display: grid; justify-items: center; gap: 4px; }
+#overlay.main-menu #menu { justify-items: start; }
+
+.menu-option {
+  width: min(390px, 75vw);
+  border: 1px solid #32515c;
+  padding: 4px 12px;
+  background: #112833;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+#overlay.main-menu .menu-option { width: min(220px, 68vw); text-align: left; }
+.menu-option:hover, .menu-option.selected { background: #174b48; border-color: var(--accent); }
+
+#menu-art {
+  justify-self: center;
+  width: 160px;
+  max-width: 50vw;
+  image-rendering: pixelated;
+}

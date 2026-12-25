@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Dirk Nehring <dnehring@gmx.net>
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# Build output and caches
+/target/
+/crates/welf-wasm/pkg/
+/web/pkg/
+/.rumdl_cache/
+
+# Local game files and reference source
+*.[wW][lL]6
+/source/
+
+# Logs and OS metadata
+*.log
+.DS_Store
+Thumbs.db
