@@ -17,6 +17,7 @@ pub mod math;
 pub mod pickups;
 pub mod player;
 pub mod raycast;
+pub mod session;
 pub mod storage;
 pub mod weapon;
 

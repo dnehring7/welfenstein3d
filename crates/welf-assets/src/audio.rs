@@ -3,12 +3,9 @@
 
 //! Playback of the `AdLib` tracks and effects in a registered WL6 audio archive.
 
-use std::{io, path::Path};
-
 use opal_nrp::Opal;
 
 use crate::DataSet;
-use crate::files::read_resource;
 use crate::format::{ParseError, u16_at, u32_at};
 
 /// Archive index of the first `AdLib` effect.
@@ -63,19 +60,6 @@ pub struct AudioArchive {
 }
 
 impl AudioArchive {
-    /// Read the original audio archive and offset table from a local directory.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when either file cannot be read or the index is invalid.
-    pub fn read_from(directory: &Path) -> io::Result<Self> {
-        Self::parse(
-            read_resource(directory, "AUDIOT.WL6")?,
-            &read_resource(directory, "AUDIOHED.WL6")?,
-        )
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
-    }
-
     /// Validate the index and retain the original chunk data for playback.
     ///
     /// # Errors
@@ -250,13 +234,16 @@ fn digital_samples(samples: &[u8]) -> Vec<f32> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
 
     #[test]
     #[ignore = "requires registered WL6 files in web/resources/"]
     fn registered_archive_plays_local_music_and_adlib_effects() {
-        let archive = AudioArchive::read_from(Path::new("../../web/resources"))
-            .expect("read registered audio");
+        let archive = crate::read_resources(Path::new("../../web/resources"))
+            .expect("read registered audio")
+            .1;
         let music = archive.music(level_track(0)).expect("first level music");
         let effect = archive.adlib_effect(Sound(6)).expect("door denial effect");
         assert!(music.iter().any(|sample| sample.abs() > 0.001));

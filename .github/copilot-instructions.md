@@ -5,9 +5,9 @@
 
 ## Workspace
 
-- Keep WL6 decoding in `welf-assets`, game rules and saves in `welf-core`, and shared drawing
-  in `welf-render`. Keep window, input, audio output, and storage adapters in `welf-native`
-  or `welf-wasm` as appropriate.
+- Keep WL6 decoding in `welf-assets`, game rules, saves, and the shared `Session` in `welf-core`,
+  and shared drawing in `welf-render`. Keep window, input, audio output, and storage adapters in
+  `welf-native` or `welf-wasm`, behind the `Store`, `AudioDevice`, and `Interface` traits.
 - Keep `web/` a small static shell using plain HTML, CSS, and modern JavaScript. Build the
   generated Wasm bindings into `web/pkg/` using the Browser section of the [README](../README.md).
 - Use `web/resources/` for the `.WL6` files shared by the desktop build, browser build,
@@ -16,8 +16,9 @@
 
 ## Changes and checks
 
-- Preserve the original VGA palette and use nearest-neighbor sampling for game textures
-  and sprites. Play audio from the supplied game data.
+- Preserve the original VGA palette and use nearest-neighbor sampling by default. Keep
+  wall smoothing optional and preserve the original sampling for sprites and the HUD.
+  Play audio from the supplied game data.
 - Preserve compatibility with existing local saves. Follow the pinned Rust toolchain and
   workspace lints. Document Rust items and their errors or panics where applicable, and
   preserve SPDX notices.

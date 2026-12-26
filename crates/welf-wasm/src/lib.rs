@@ -6,7 +6,6 @@
 mod app;
 mod audio;
 mod input;
-mod loader;
 mod render;
 mod storage;
 

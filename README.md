@@ -27,9 +27,22 @@ the WebAssembly target.
 
 ### Desktop
 
+On Linux, build and run from a Wayland session. On Debian or Ubuntu, install
+`build-essential`, `pkg-config`, `libasound2-dev`, `libwayland-dev`, and `libxkbcommon-dev`.
+
 ```sh
 cargo run --release -p welf-native
 ```
+
+Resize or maximize the window to render at its current pixel size. Use **Change View** to adjust
+the scene resolution while keeping the menus and prompts at window resolution.
+
+Start fullscreen with `cargo run --release -p welf-native -- --fullscreen`. Windows uses the
+monitor under the pointer, and Wayland lets the compositor choose the output.
+
+Starting or resuming play captures the mouse. Press **Esc** to pause and release it. On Windows,
+mouse look follows the cursor, so it also works over Remote Desktop. Other desktops use relative
+movement when the platform supports cursor capture.
 
 ### Browser
 
@@ -59,7 +72,8 @@ permission to distribute.
 | Input | Action |
 | --- | --- |
 | WASD | Move and strafe |
-| Mouse | Look in the browser |
+| Mouse | Look |
+| F7 / F8 | Lower / raise mouse sensitivity for the current session |
 | Arrow keys | Turn or navigate menus |
 | Left click or Space | Fire or open a door within reach |
 | E | Use doors, switches, elevators, and secret panels |
@@ -75,11 +89,18 @@ wall panel at close range and press `E`. Use the pause menu to save the current 
 To reach a secret level, open the hidden elevator door, step inside, and press `E` while facing
 its control panel. Choose **Continue** on the results screen to enter the secret level.
 
+In either build, open **Change View** from the start or pause menu and toggle **Wall smoothing**.
+It redraws walls and doors with rounded shapes and soft edges, without visible pixels up close or
+shimmering in the distance. It applies to the current session and is off by default. Use it with
+**Full resolution**, because the lower settings enlarge the finished picture.
+
 ## Project layout
 
 - `crates/welf-assets` decodes maps, graphics, palette data, and audio.
-- `crates/welf-core` handles the simulation, menus, and saves.
-- `crates/welf-render` draws the game, HUD, and minimap.
+- `crates/welf-core` handles the simulation, menus, and saves. Its `Session` runs the game for both
+  platforms, which supply a `Store` for saves and an `AudioDevice` for sound.
+- `crates/welf-render` shares the software framebuffer, HUD, minimap, and menu artwork. Platforms
+  implement `Interface` to draw text in their own fonts.
 - `crates/welf-native` and `crates/welf-wasm` connect the shared game to each platform.
 - `web/` contains the static browser entry point.
 

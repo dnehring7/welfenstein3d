@@ -223,6 +223,8 @@ pub struct Game {
     audio_settings: AudioSettings,
     /// Resolution preset applied by the front end.
     render_scale: RenderScale,
+    /// Optional smoothing for walls and doors.
+    smooth_walls: bool,
     /// Original heading to restore when leaving the rotating level preview.
     preview_angle: Option<f32>,
     /// Seconds remaining before the transient message expires.
@@ -237,16 +239,6 @@ pub struct Game {
     elapsed: f32,
     /// Seconds remaining on the player damage flash.
     damage_flash_remaining: f32,
-    /// Carried across levels: health/ammo/weapons survive.
-    carry_health: f32,
-    /// Ammunition carried into the next level.
-    carry_ammo: u32,
-    /// Pistol ownership carried into the next level.
-    carry_has_pistol: bool,
-    /// Machine gun ownership carried into the next level.
-    carry_has_machinegun: bool,
-    /// Chaingun ownership carried into the next level.
-    carry_has_chaingun: bool,
 }
 
 impl Game {
@@ -278,6 +270,7 @@ impl Game {
             finished_score: None,
             audio_settings: AudioSettings::default(),
             render_scale: RenderScale::Full,
+            smooth_walls: false,
             preview_angle: None,
             message_timer: 0.0,
             message: None,
@@ -285,11 +278,6 @@ impl Game {
             events: Vec::new(),
             elapsed: 0.0,
             damage_flash_remaining: 0.0,
-            carry_health: 100.0,
-            carry_ammo: 8,
-            carry_has_pistol: true,
-            carry_has_machinegun: false,
-            carry_has_chaingun: false,
         }
     }
 
@@ -366,7 +354,7 @@ impl Game {
             GameState::LevelSelect => {
                 let index = self.menu_episode * LEVELS_PER_EPISODE + self.menu_selection;
                 self.difficulty = self.menu_difficulty;
-                self.start(index, true);
+                self.start(index);
             }
             GameState::Paused => self.confirm_pause(),
             GameState::LevelResults(next) => self.load_next_level(next),
@@ -427,38 +415,19 @@ impl Game {
 
     // --- Level lifecycle -------------------------------------------------
 
-    /// Start a new run at `index` (fresh inventory) or continue.
-    pub fn start(&mut self, index: usize, fresh_run: bool) {
-        self.start_level(index, fresh_run);
+    /// Start a new run at `index` with a fresh inventory.
+    pub fn start(&mut self, index: usize) {
+        self.score = 0;
+        self.enter_level(index);
     }
 
-    /// Load a level and optionally reset the score and carried inventory.
-    pub fn start_level(&mut self, index: usize, fresh_run: bool) {
-        let idx = index.min(self.dataset.num_levels() - 1);
-        self.level_index = idx;
-        self.episode = idx / LEVELS_PER_EPISODE;
-        if fresh_run {
-            self.score = 0;
-            self.carry_health = 100.0;
-            self.carry_ammo = 8;
-            self.carry_has_pistol = true;
-            self.carry_has_machinegun = false;
-            self.carry_has_chaingun = false;
-        }
-        let raw = &self.dataset.levels[idx];
-        self.level = load_level(raw, self.difficulty);
-        // Carry health/ammo/weapons into the new level. Keys are per-level.
-        self.level.player.health = self.carry_health.min(self.level.player.max_health);
-        self.level.player.ammo = self.carry_ammo;
-        self.level.player.has_pistol = self.carry_has_pistol;
-        self.level.player.has_machinegun = self.carry_has_machinegun;
-        self.level.player.has_chaingun = self.carry_has_chaingun;
-        let chosen = self.weapon.chosen;
+    /// Load a level and begin play with the starting inventory.
+    fn enter_level(&mut self, index: usize) {
+        let index = index.min(self.dataset.num_levels() - 1);
+        self.level_index = index;
+        self.episode = index / LEVELS_PER_EPISODE;
+        self.level = load_level(&self.dataset.levels[index], self.difficulty);
         self.weapon = Weapon::default();
-        if !fresh_run {
-            self.weapon.chosen = chosen;
-        }
-        self.weapon.sync_ammo(self.level.player.ammo);
         self.state = GameState::Playing;
         self.run_active = true;
         self.message_timer = 0.0;
@@ -467,26 +436,6 @@ impl Game {
         self.events.clear();
         self.elapsed = 0.0;
         self.damage_flash_remaining = 0.0;
-    }
-
-    /// Advance to the next level, carrying health/ammo/weapons.
-    /// Returns `true` if there is a next level; `false` = episode won.
-    pub fn advance_level(&mut self) -> bool {
-        self.finish_level(next_level(self.level_index))
-    }
-
-    /// Transfer the current inventory to the selected destination or finish the episode.
-    fn finish_level(&mut self, next: Option<usize>) -> bool {
-        if let Some(next) = next {
-            self.load_next_level(next);
-            self.events.push(GameEvent::LevelComplete);
-            true
-        } else {
-            self.state = GameState::Victory;
-            self.events.push(GameEvent::Victory);
-            self.record_finished_run();
-            false
-        }
     }
 
     /// Finish play and wait on the results screen before loading another map.
@@ -498,18 +447,27 @@ impl Game {
             self.prompt = None;
             self.events.push(GameEvent::LevelComplete);
         } else {
-            self.finish_level(None);
+            self.state = GameState::Victory;
+            self.events.push(GameEvent::Victory);
+            self.record_finished_run();
         }
     }
 
-    /// Load the next map with the inventory from the completed one.
+    /// Load the next map with the inventory from the completed one. Keys are per-level.
     fn load_next_level(&mut self, next: usize) {
-        self.carry_health = self.level.player.health;
-        self.carry_ammo = self.level.player.ammo;
-        self.carry_has_pistol = self.level.player.has_pistol;
-        self.carry_has_machinegun = self.level.player.has_machinegun;
-        self.carry_has_chaingun = self.level.player.has_chaingun;
-        self.start_level(next, false);
+        let carried = self.level.player;
+        let chosen = self.weapon.chosen;
+        self.enter_level(next);
+        self.level.player = Player {
+            health: carried.health,
+            ammo: carried.ammo,
+            has_pistol: carried.has_pistol,
+            has_machinegun: carried.has_machinegun,
+            has_chaingun: carried.has_chaingun,
+            ..self.level.player
+        };
+        self.weapon.chosen = chosen;
+        self.weapon.sync_ammo(carried.ammo);
         if self.is_secret_level() {
             self.show_message("Secret level");
         }
@@ -539,7 +497,7 @@ impl Game {
     /// Start the current episode from its first level with fresh inventory.
     pub fn restart_episode(&mut self) {
         let index = self.episode * LEVELS_PER_EPISODE;
-        self.start(index, true);
+        self.start(index);
     }
 
     // --- Accessors --------------------------------------------------------
@@ -548,18 +506,6 @@ impl Game {
     #[must_use]
     pub const fn level_index(&self) -> usize {
         self.level_index
-    }
-
-    /// Zero-based index of the current episode.
-    #[must_use]
-    pub const fn episode(&self) -> usize {
-        self.episode
-    }
-
-    /// Currently selected game difficulty.
-    #[must_use]
-    pub const fn difficulty(&self) -> Difficulty {
-        self.difficulty
     }
 
     /// Live player position, health and inventory.
@@ -611,28 +557,10 @@ impl Game {
         &self.weapon
     }
 
-    /// Text for an available interaction in front of the player.
+    /// Available interaction in front of the player, or the current transient message.
     #[must_use]
-    pub const fn prompt(&self) -> Option<&'static str> {
-        self.prompt
-    }
-
-    /// Current transient gameplay message.
-    #[must_use]
-    pub const fn message(&self) -> Option<&'static str> {
-        self.message
-    }
-
-    /// Seconds before the current message expires.
-    #[must_use]
-    pub const fn message_timer(&self) -> f32 {
-        self.message_timer
-    }
-
-    /// Seconds of simulated play in the current level.
-    #[must_use]
-    pub const fn elapsed(&self) -> f32 {
-        self.elapsed
+    pub const fn notice(&self) -> Option<&'static str> {
+        if self.prompt.is_some() { self.prompt } else { self.message }
     }
 
     /// Damage flash intensity, fading from one to zero.
@@ -655,6 +583,11 @@ impl Game {
 
     // --- Simulation -------------------------------------------------------
 
+    /// Rotate the view by a signed angle in radians.
+    pub(crate) fn turn(&mut self, radians: f32) {
+        self.level.player.angle = normalize_angle(self.level.player.angle + radians);
+    }
+
     /// Advance active play by `dt` seconds and consume single-frame inputs.
     pub fn update(&mut self, dt: f32, input: &mut InputState) {
         self.events.clear();
@@ -671,8 +604,7 @@ impl Game {
             }
         }
 
-        self.level.player.angle =
-            normalize_angle(self.level.player.angle + input.look_delta - input.turn * dt);
+        self.turn(input.look_delta - input.turn * dt);
 
         let forward = self.level.player.facing() * (input.forward * WALK_SPEED * dt);
         let strafe = self.level.player.right() * (input.strafe * STRAFE_SPEED * dt);
@@ -1017,14 +949,21 @@ mod tests {
 
     fn dataset() -> Arc<DataSet> {
         Arc::new(
-            DataSet::read_from(Path::new("../../web/resources"))
-                .expect("read registered WL6 resources"),
+            welf_assets::read_resources(Path::new("../../web/resources"))
+                .expect("read registered WL6 resources")
+                .0,
         )
+    }
+
+    /// Finish the current level and continue from its results screen.
+    fn advance_level(game: &mut Game) {
+        game.show_level_results(next_level(game.level_index));
+        game.confirm_menu();
     }
 
     fn playing_game() -> Game {
         let mut game = Game::new(dataset());
-        game.start(0, true);
+        game.start(0);
         game
     }
 
@@ -1048,7 +987,7 @@ mod tests {
         let wall = game.grid().sliding_wall();
         assert!(wall.is_some());
 
-        game.start(1, true);
+        game.start(1);
         game.load_game(&save).unwrap();
         assert_eq!(game.state(), GameState::Playing);
         assert_eq!(game.level_index(), 0);
@@ -1070,10 +1009,11 @@ mod tests {
     fn finished_run_is_queued_for_the_score_table_once() {
         let mut game = playing_game();
         game.score = 750;
-        assert!(!game.finish_level(None));
+        game.show_level_results(None);
+        assert_eq!(game.state(), GameState::Victory);
         assert_eq!(game.take_finished_score(), Some((750, 0)));
         assert_eq!(game.take_finished_score(), None);
-        assert!(!game.has_active_run());
+        assert!(!game.run_active);
         assert!(game.save_game().is_err());
     }
 
@@ -1101,7 +1041,16 @@ mod tests {
         assert!(game.menu_hotkey('h'));
         game.menu_select(1);
         assert_eq!(game.render_scale(), RenderScale::Balanced);
-        game.cancel_menu();
+        assert!(!game.smooth_walls());
+        assert_eq!(game.menu_view("").entries[3], "Wall smoothing off");
+        game.menu_select(3);
+        assert!(game.smooth_walls());
+        assert_eq!(game.render_scale(), RenderScale::Balanced);
+        assert_eq!(game.menu_view("").entries[3], "Wall smoothing on");
+        game.menu_select(3);
+        assert!(!game.smooth_walls());
+        game.menu_select(4);
+        assert_eq!(game.state(), GameState::MainMenu);
         assert!(game.menu_hotkey('q'));
         game.confirm_menu();
         assert_eq!(game.state(), GameState::Exited);
@@ -1150,7 +1099,7 @@ mod tests {
             game.update(1.0 / 60.0, &mut InputState::forward());
         }
         assert!(game.player().position.x < 11.0);
-        assert_eq!(game.prompt(), Some("E — Take secret elevator"));
+        assert_eq!(game.notice(), Some("E — Take secret elevator"));
         game.update(1.0 / 60.0, &mut InputState::interact());
         assert_eq!(game.state(), GameState::LevelResults(9));
         assert_eq!(game.level_index(), 0);
@@ -1158,7 +1107,7 @@ mod tests {
         game.confirm_menu();
         assert_eq!(game.level_index(), 9);
         assert_eq!(game.player().ammo, 24);
-        assert!(game.advance_level());
+        advance_level(&mut game);
         assert_eq!(game.level_index(), 1);
     }
 
@@ -1170,9 +1119,9 @@ mod tests {
         for episode in 0..NUM_EPISODES {
             let first = episode * LEVELS_PER_EPISODE;
             let hidden = first + LEVELS_PER_EPISODE - 1;
-            let (level, position, angle) = data.levels[first..hidden]
-                .iter()
-                .find_map(|level| {
+            let (level, position, angle) = (first..hidden)
+                .find_map(|number| {
+                    let level = &data.levels[number];
                     level.tiles.iter().enumerate().filter(|&(_, &tile)| tile == 107).find_map(
                         |(index, _)| {
                             let x = index % 64;
@@ -1184,12 +1133,12 @@ mod tests {
                             } else {
                                 return None;
                             };
-                            Some((level.index, position, angle))
+                            Some((number, position, angle))
                         },
                     )
                 })
                 .expect("a secret elevator in each episode");
-            game.start(level, true);
+            game.start(level);
             game.level.player.position = position;
             game.level.player.angle = angle;
             game.update(1.0 / 60.0, &mut InputState::interact());
@@ -1234,8 +1183,8 @@ mod tests {
         game.menu_select(2); // level 3
         assert_eq!(game.state(), GameState::Playing);
         assert_eq!(game.level_index(), 12);
-        assert_eq!(game.episode(), 1);
-        assert_eq!(game.difficulty(), Difficulty::Hard);
+        assert_eq!(game.episode, 1);
+        assert_eq!(game.difficulty, Difficulty::Hard);
     }
 
     #[test]
@@ -1345,7 +1294,7 @@ mod tests {
     #[ignore = "requires registered WL6 files in web/resources/"]
     fn locked_door_requires_key() {
         let mut game = Game::new(dataset());
-        game.start(2, true); // Map3 has a key-locked door
+        game.start(2); // Map3 has a key-locked door
         let key_door = game.grid().doors.iter().find(|d| d.requires_key()).expect("key door");
         game.level.player.position = Vec2::new(key_door.x as f32 - 0.5, key_door.y as f32 + 0.5);
         game.level.player.angle = 0.0;
@@ -1373,7 +1322,7 @@ mod tests {
         // In the original, firing at a door in the facing sector
         // opens it (Cmd_Use runs on bt_attack edge too). E also works.
         let mut game = Game::new(dataset());
-        game.start(0, true);
+        game.start(0);
         let (dx, dy) = plain_door_pos(&game);
         assert_ne!((dx, dy), (0, 0));
         game.level.player.position = Vec2::new(dx as f32 - 0.5, dy as f32 + 0.5);
@@ -1392,7 +1341,7 @@ mod tests {
         // Holding fire must not re-open an already-open door or
         // trigger doors after the initial press (edge-triggered).
         let mut game = Game::new(dataset());
-        game.start(0, true);
+        game.start(0);
         let (dx, dy) = plain_door_pos(&game);
         assert_ne!((dx, dy), (0, 0));
         game.level.player.position = Vec2::new(dx as f32 - 0.5, dy as f32 + 0.5);
@@ -1406,7 +1355,7 @@ mod tests {
     #[ignore = "requires registered WL6 files in web/resources/"]
     fn exit_advances_to_next_level() {
         let mut game = Game::new(dataset());
-        game.start(0, true);
+        game.start(0);
         let exit = game.grid().doors.iter().find(|d| d.is_exit()).expect("exit door");
         game.level.player.position = Vec2::new(exit.x as f32 - 0.5, exit.y as f32 + 0.5);
         game.level.player.angle = 0.0;
@@ -1424,12 +1373,12 @@ mod tests {
     #[ignore = "requires registered WL6 files in web/resources/"]
     fn carry_over_health_and_weapons_between_levels() {
         let mut game = Game::new(dataset());
-        game.start(2, true);
+        game.start(2);
         game.level.player.health = 55.0;
         game.level.player.has_pistol = true;
         game.level.player.has_machinegun = true;
         game.level.player.ammo = 30;
-        assert!(game.advance_level());
+        advance_level(&mut game);
         assert_eq!(game.level_index(), 3);
         assert_eq!(game.player().health, 55.0);
         assert!(game.player().has_pistol);
@@ -1460,7 +1409,7 @@ mod tests {
             ))
         );
         assert_eq!(game.score(), EnemyKind::Guard.score_value());
-        assert!(game.advance_level());
+        advance_level(&mut game);
         assert_eq!(game.score(), EnemyKind::Guard.score_value());
         game.restart_episode();
         assert_eq!(game.score(), 0);

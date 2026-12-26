@@ -191,7 +191,9 @@ mod tests {
     use super::*;
 
     fn load() -> DataSet {
-        DataSet::read_from(Path::new("../../web/resources")).expect("read registered WL6 resources")
+        welf_assets::read_resources(Path::new("../../web/resources"))
+            .expect("read registered WL6 resources")
+            .0
     }
 
     #[test]

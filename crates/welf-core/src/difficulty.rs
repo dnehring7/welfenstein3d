@@ -46,17 +46,6 @@ impl Difficulty {
         }
     }
 
-    /// Resolve a menu index, using Hard for indices at or above three.
-    #[must_use]
-    pub const fn from_index(i: usize) -> Self {
-        match i {
-            0 => Self::Baby,
-            1 => Self::Easy,
-            2 => Self::Medium,
-            _ => Self::Hard,
-        }
-    }
-
     /// Scale incoming enemy damage for the selected difficulty.
     pub(crate) const fn damage_taken(self, damage: f32) -> f32 {
         if matches!(self, Self::Baby) { (damage * 0.25).floor() } else { damage }
@@ -83,7 +72,6 @@ mod tests {
         assert_eq!(Difficulty::Hard.label(), "I am Death incarnate!");
         for (i, d) in Difficulty::ALL.iter().enumerate() {
             assert_eq!(d.index(), i);
-            assert_eq!(Difficulty::from_index(i), *d);
         }
         assert_eq!(START_HITPOINTS[2][5], 1550.0, "Schabbs on medium");
         assert_eq!(START_HITPOINTS[3][5], 2400.0, "Schabbs on hard");

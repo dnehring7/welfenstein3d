@@ -13,7 +13,8 @@ pub mod format;
 pub mod image;
 pub mod palette;
 
-pub use dataset::{DataSet, Pic, RawLevel, Sprite, Texture};
+pub use dataset::{DataSet, RawLevel};
+pub use files::{parse_resources, read_resources};
 pub use format::ParseError;
 pub use image::Image;
 pub use palette::palette_rgb;
@@ -83,10 +84,6 @@ pub mod chunks {
     pub const MECHA_HITLER_W1: usize = 440;
     /// Mecha Hitler death sprite.
     pub const MECHA_HITLER_DEAD: usize = 447;
-    /// First walk sprite for Hitler after the armor is lost.
-    pub const HITLER_W1: usize = 451;
-    /// Death sprite for Hitler after the armor is lost.
-    pub const HITLER_DEAD: usize = 458;
     /// First Gift walk sprite.
     pub const GIFT_W1: usize = 466;
     /// Gift death sprite.
@@ -145,22 +142,8 @@ pub mod chunks {
 
 /// VGAGRAPH menu and HUD pic chunk numbers (`GFXV_WL6.H`).
 pub mod pics {
-    /// Control panel options heading.
-    pub const OPTIONS: usize = 10;
-    /// First selection cursor frame.
-    pub const CURSOR1: usize = 11;
-    /// Second selection cursor frame.
-    pub const CURSOR2: usize = 12;
-    /// Background for the mouse sensitivity slider.
-    pub const MOUSELBACK: usize = 18;
     /// Illustration for the Baby difficulty.
     pub const BABYMODE: usize = 19;
-    /// Illustration for the Easy difficulty.
-    pub const EASY: usize = 20;
-    /// Illustration for the Medium difficulty.
-    pub const NORMAL: usize = 21;
-    /// Illustration for the Hard difficulty.
-    pub const HARD: usize = 22;
     /// First episode illustration and base index for the episode images.
     pub const EPISODE1: usize = 30;
     /// Center-facing player portraits, ordered by injury, followed by defeat.
@@ -178,7 +161,7 @@ mod tests {
     use std::path::Path;
 
     fn load() -> DataSet {
-        DataSet::read_from(Path::new("../../web/resources")).expect("read registered WL6 resources")
+        read_resources(Path::new("../../web/resources")).expect("read registered WL6 resources").0
     }
 
     #[test]
@@ -188,7 +171,6 @@ mod tests {
         assert_eq!(ds.num_levels(), 60);
         assert_eq!(ds.level(0).unwrap().name, "Wolf1 Map1");
         assert_eq!(ds.level(59).unwrap().name, "Wolf6 Secret");
-        assert_eq!(ds.level(59).unwrap().episode, 5);
     }
 
     #[test]

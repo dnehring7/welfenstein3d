@@ -5,7 +5,7 @@
 
 use crate::map::TextureKind;
 use crate::map::{Cell, LevelGrid};
-use crate::math::{Vec2, distance};
+use crate::math::Vec2;
 use std::ops::Range;
 
 /// Intersection of a ray with a visible wall or door surface.
@@ -176,12 +176,6 @@ pub fn line_of_sight(grid: &LevelGrid, from: Vec2, to: Vec2) -> bool {
 #[must_use]
 pub fn wall_distance(grid: &LevelGrid, origin: Vec2, dir: Vec2) -> f32 {
     cast_ray(grid, origin, dir).map_or(f32::MAX, |hit| hit.distance)
-}
-
-/// Euclidean distance between two world positions.
-#[must_use]
-pub fn dist(origin: Vec2, point: Vec2) -> f32 {
-    distance(origin.x, origin.y, point.x, point.y)
 }
 
 #[cfg(test)]

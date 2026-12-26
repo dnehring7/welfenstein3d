@@ -1,20 +1,100 @@
 // SPDX-FileCopyrightText: 2026 Dirk Nehring <dnehring@gmx.net>
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Select original audio cues from gameplay and menu state.
+//! Select original audio cues and play them through a platform's output device.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use welf_assets::DataSet;
 use welf_assets::audio::{
-    INTRO_TRACK, MENU_TRACK, RESULTS_TRACK, SCORES_TRACK, Sound, VICTORY_TRACK, level_track,
+    AudioArchive, INTRO_TRACK, MENU_TRACK, RESULTS_TRACK, SCORES_TRACK, Sound, VICTORY_TRACK,
+    level_track,
 };
 
 use crate::enemies::EnemyKind;
-use crate::game::{Game, GameEvent, GameState, MenuAction};
+use crate::game::{AudioSettings, Game, GameEvent, GameState, MenuAction};
 use crate::pickups::PickupKind;
 use crate::weapon::WeaponType;
 
+/// Platform audio output with separate gains for music and effects.
+pub trait AudioDevice {
+    /// Decoded audio in the device's own format.
+    type Clip: std::fmt::Debug;
+
+    /// Prepare mono samples recorded at [`welf_assets::audio::PLAYBACK_RATE`].
+    fn clip(&self, samples: Vec<f32>) -> Option<Self::Clip>;
+
+    /// Replace the looping music.
+    fn play_music(&mut self, clip: Self::Clip);
+
+    /// Start an effect alongside any others.
+    fn play_effect(&self, clip: &Self::Clip);
+
+    /// Change the linear output gains.
+    fn set_gains(&mut self, music: f32, effects: f32);
+}
+
+/// Original audio data and what the output device is currently playing.
+#[derive(Debug)]
+pub struct Mixer<D: AudioDevice> {
+    /// Output device once the platform provides one.
+    pub device: Option<D>,
+    /// Digitized effects.
+    dataset: Arc<DataSet>,
+    /// Music and `AdLib` effects.
+    archive: AudioArchive,
+    /// Decoded effects, including absent ones.
+    effects: BTreeMap<Sound, Option<D::Clip>>,
+    /// Music track selected on the device.
+    track: Option<usize>,
+    /// Settings applied to the device.
+    settings: Option<AudioSettings>,
+}
+
+impl<D: AudioDevice> Mixer<D> {
+    /// Hold the audio data for a device that may open later.
+    pub(crate) const fn new(
+        dataset: Arc<DataSet>,
+        archive: AudioArchive,
+        device: Option<D>,
+    ) -> Self {
+        Self { device, dataset, archive, effects: BTreeMap::new(), track: None, settings: None }
+    }
+
+    /// Follow the current scene's music and the audio preferences.
+    pub(crate) fn update(&mut self, game: &Game) {
+        let Some(device) = &mut self.device else {
+            return;
+        };
+        let settings = game.audio_settings();
+        if self.settings.replace(settings) != Some(settings) {
+            device.set_gains(settings.music_gain(), settings.effects_gain());
+        }
+        let track = music_track(game);
+        if self.track.replace(track) != Some(track) {
+            if let Some(clip) = self.archive.music(track).and_then(|music| device.clip(music)) {
+                device.play_music(clip);
+            }
+        }
+    }
+
+    /// Play an effect, decoding it on first use.
+    pub(crate) fn play(&mut self, sound: Sound) {
+        let Some(device) = &self.device else {
+            return;
+        };
+        let effect = self.effects.entry(sound).or_insert_with(|| {
+            self.archive.effect(&self.dataset, sound).and_then(|samples| device.clip(samples))
+        });
+        if let Some(clip) = effect {
+            device.play_effect(clip);
+        }
+    }
+}
+
 /// Music track associated with the current game scene.
-#[must_use]
-pub const fn music_track(game: &Game) -> usize {
+pub(crate) const fn music_track(game: &Game) -> usize {
     match game.state() {
         GameState::Playing | GameState::Paused | GameState::Defeated => {
             level_track(game.level_index())
@@ -28,8 +108,7 @@ pub const fn music_track(game: &Game) -> usize {
 }
 
 /// Return the archive sound number for a simulation event.
-#[must_use]
-pub const fn sound_effect(event: GameEvent, weapon: WeaponType) -> Option<Sound> {
+pub(crate) const fn sound_effect(event: GameEvent, weapon: WeaponType) -> Option<Sound> {
     let number = match event {
         GameEvent::Fired => match weapon {
             WeaponType::Knife => 23,

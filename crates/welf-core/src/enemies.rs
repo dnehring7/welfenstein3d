@@ -394,6 +394,7 @@ pub struct Enemy {
 
 impl Enemy {
     /// Spawn a stationary enemy with health set by difficulty.
+    #[cfg(test)]
     #[must_use]
     pub const fn new(kind: EnemyKind, difficulty: Difficulty, position: Vec2) -> Self {
         Self::new_with_patrol(kind, difficulty, false, position)
@@ -767,17 +768,6 @@ pub fn enemy_near_door(enemy: &Enemy, door: &crate::map::Door) -> bool {
     let cx = door.x as f32 + 0.5;
     let cy = door.y as f32 + 0.5;
     distance(enemy.position.x, enemy.position.y, cx, cy) < 1.0
-}
-
-/// Check whether a ray reaches the target within the shot's hit tolerance.
-#[must_use]
-pub fn enemy_can_shoot(grid: &LevelGrid, from: Vec2, target: Vec2) -> bool {
-    let dir = target - from;
-    let len = dir.length();
-    if len < 1e-6 {
-        return false;
-    }
-    crate::raycast::wall_distance(grid, from, dir.normalized()) > len - 0.3
 }
 
 #[cfg(test)]

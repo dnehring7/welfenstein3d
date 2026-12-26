@@ -245,6 +245,7 @@ impl LevelGrid {
     /// `#` stone, `B` brick, `T` timber, `I` iron bars, `g` sign wall
     /// `D` plain door, `K` key-locked door, `X` exit door, `s` switch,
     /// `.` floor. Spawn markers are extracted by the caller.
+    #[cfg(test)]
     #[must_use]
     pub fn parse<S: AsRef<str>>(rows: &[S]) -> Self {
         let rows: Vec<&str> = rows.iter().map(std::convert::AsRef::as_ref).collect();

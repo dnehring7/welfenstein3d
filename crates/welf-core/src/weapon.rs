@@ -163,14 +163,6 @@ impl Weapon {
         true
     }
 
-    /// Whether a firearm's muzzle flash is within its display window.
-    #[must_use]
-    pub fn is_muzzle_flash_active(self) -> bool {
-        self.current.uses_ammo()
-            && self.attack_timer > 0.0
-            && self.animation_duration() - self.attack_timer < MUZZLE_FLASH_TIME
-    }
-
     /// Duration of this weapon's attack animation, capped independently of cooldown.
     const fn animation_duration(self) -> f32 {
         self.current.cooldown().min(MAX_ATTACK_ANIMATION)
@@ -353,7 +345,6 @@ mod tests {
         assert!(weapon.try_fire(&mut player));
         weapon.sync_ammo(player.ammo);
         assert_eq!(weapon.frame_chunk(), chunks::PISTOL_ATTACK);
-        assert!(weapon.is_muzzle_flash_active());
         weapon.update(0.10);
         assert_eq!(weapon.frame_chunk(), chunks::PISTOL_ATTACK + 1);
         weapon.update(0.20);

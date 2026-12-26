@@ -3,7 +3,7 @@
 
 [package]
 name = "welf-wasm"
-version = "0.1.0"
+version.workspace = true
 authors.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -34,16 +34,13 @@ web-sys = { version = "0.3", features = [
     "BaseAudioContext",
     "CanvasRenderingContext2d",
     "Document",
-    "DomTokenList",
     "Element",
-    "HtmlButtonElement",
-    "NodeList",
     "Event",
     "EventTarget",
     "GainNode",
     "HtmlCanvasElement",
-    "HtmlCollection",
     "HtmlElement",
+    "HtmlImageElement",
     "HtmlInputElement",
     "HtmlOutputElement",
     "ImageData",

@@ -8,6 +8,10 @@ use crate::difficulty::Difficulty;
 use crate::levels::{EPISODE_NAMES, LEVELS_PER_EPISODE};
 use crate::math::normalize_angle;
 
+/// Game version shown on the start screen, taken from the workspace manifest.
+const VERSION: &str =
+    concat!("Version ", env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"));
+
 /// Output preferences shared by the device and the menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AudioSettings {
@@ -22,6 +26,20 @@ pub struct AudioSettings {
 impl Default for AudioSettings {
     fn default() -> Self {
         Self { volume: 100, music: true, effects: true }
+    }
+}
+
+impl AudioSettings {
+    /// Linear output gain for background music.
+    #[must_use]
+    pub const fn music_gain(self) -> f32 {
+        if self.music { self.volume as f32 * 0.0045 } else { 0.0 }
+    }
+
+    /// Linear output gain for sound effects.
+    #[must_use]
+    pub const fn effects_gain(self) -> f32 {
+        if self.effects { self.volume as f32 / 100.0 } else { 0.0 }
     }
 }
 
@@ -70,7 +88,7 @@ pub enum MenuCommand {
 }
 
 /// Text and choices in the currently visible menu.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct MenuView {
     /// Panel heading.
     pub title: &'static str,
@@ -80,6 +98,8 @@ pub struct MenuView {
     pub hint: &'static str,
     /// Entry labels in display and navigation order.
     pub entries: Vec<String>,
+    /// Index of the highlighted entry.
+    pub selected: usize,
 }
 
 impl Game {
@@ -118,7 +138,7 @@ impl Game {
     pub(super) const fn panel_count(action: MenuAction) -> usize {
         match action {
             MenuAction::Sound => 5,
-            MenuAction::ChangeView => RenderScale::ALL.len() + 1,
+            MenuAction::ChangeView => RenderScale::ALL.len() + 2,
             MenuAction::LoadGame | MenuAction::SaveGame | MenuAction::Quit => 2,
             _ => 1,
         }
@@ -136,6 +156,9 @@ impl Game {
             (MenuAction::ChangeView, i) if i < RenderScale::ALL.len() => {
                 self.render_scale = RenderScale::ALL[i];
             }
+            (MenuAction::ChangeView, i) if i == RenderScale::ALL.len() => {
+                self.smooth_walls = !self.smooth_walls;
+            }
             (MenuAction::SaveGame, 0) => self.menu_command = Some(MenuCommand::Save),
             (MenuAction::LoadGame, 0) => self.menu_command = Some(MenuCommand::Load),
             (MenuAction::Quit, 0) => {
@@ -145,12 +168,6 @@ impl Game {
             }
             _ => self.cancel_menu(),
         }
-    }
-
-    /// Episode highlighted while starting a new game.
-    #[must_use]
-    pub const fn menu_episode(&self) -> usize {
-        self.menu_episode
     }
 
     /// Audio settings for the current session.
@@ -180,6 +197,12 @@ impl Game {
         self.render_scale
     }
 
+    /// Whether walls and doors use smoothed textures for the current session.
+    #[must_use]
+    pub const fn smooth_walls(&self) -> bool {
+        self.smooth_walls
+    }
+
     /// Animate the level preview without advancing play.
     pub fn update_preview(&mut self, dt: f32) {
         if self.preview_angle.is_some() {
@@ -195,12 +218,6 @@ impl Game {
     /// Show feedback for a completed menu operation.
     pub const fn set_menu_notice(&mut self, notice: &'static str) {
         self.menu_notice = notice;
-    }
-
-    /// Whether there is a game available to save or resume.
-    #[must_use]
-    pub const fn has_active_run(&self) -> bool {
-        self.run_active
     }
 
     /// End the live run and queue a nonzero result exactly once.
@@ -262,7 +279,7 @@ impl Game {
             _ => "Up/Down choose · Enter confirm · Esc back",
         };
         let body = if self.menu_notice.is_empty() { body } else { self.menu_notice.into() };
-        MenuView { title, body, hint, entries }
+        MenuView { title, body, hint, entries, selected: self.menu_selection }
     }
 
     /// Level choices for the episode selected in the new-game menu.
@@ -295,11 +312,12 @@ impl Game {
                 "CHANGE VIEW",
                 format!("Current render scale {}%", self.render_scale.percent()),
                 RenderScale::ALL.into_iter().map(|scale| scale.label().into())
-                    .chain(std::iter::once("Back".into())).collect(),
+                    .chain([format!("Wall smoothing {}", on_off(self.smooth_walls)), "Back".into()])
+                    .collect(),
             ),
             MenuAction::Control => (
                 "CONTROLS",
-                "WASD move and strafe · arrows turn\nBrowser mouse looks and fires\nSpace fires · E interacts · 1–4 select weapon\nM map · O music · N effects · Esc pause".into(),
+                "WASD move and strafe · arrows turn\nMouse looks · Left click or Space fires\nE interacts · 1–4 select weapon\nM map · O music · N effects · Esc pause\nF7/F8 lower/raise mouse sensitivity".into(),
                 back(),
             ),
             MenuAction::ReadThis => (
@@ -316,7 +334,7 @@ impl Game {
                 "LOAD GAME", "Resume the run saved on this device.".into(), labels(&["Load local save", "Back"]),
             ),
             MenuAction::ViewScores => ("HIGH SCORES", scores.into(), back()),
-            MenuAction::BackToDemo => ("Welfenstein 3D", String::new(), labels(&["Start Menu"])),
+            MenuAction::BackToDemo => ("Welfenstein 3D", VERSION.into(), labels(&["Start Menu"])),
             MenuAction::Quit => (
                 "QUIT GAME", "Any unsaved progress in the current run will be lost.".into(), labels(&["Quit", "Back"]),
             ),

@@ -5,9 +5,6 @@
 //! `.WL6` files at startup. No generated assets, no `include_bytes!` of
 //! game data — just the byte buffers and the decoders in [`crate::format`].
 
-use std::{io, path::Path};
-
-use crate::files::read_resource;
 use crate::format::{
     ParseError, Result, carmack_expand, huff_expand, i32_at, rlew_expand, u16_at, u32_at,
 };
@@ -16,10 +13,6 @@ use crate::image::{Image, from_indices};
 /// One decoded 64x64 level: tile plane (walls/floors/doors) and object plane.
 #[derive(Debug, Clone)]
 pub struct RawLevel {
-    /// Zero-based map index across all episodes.
-    pub index: usize,
-    /// Zero-based episode containing this map.
-    pub episode: usize,
     /// Map name stored in the level header.
     pub name: String,
     /// Row-major tile plane for walls, floors and doors.
@@ -101,23 +94,6 @@ fn need<T>(v: Option<T>, msg: &'static str) -> Result<T> {
 }
 
 impl DataSet {
-    /// Read and decode the maps and graphics in a local WL6 resource directory.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when a resource cannot be read or its data is invalid.
-    pub fn read_from(directory: &Path) -> io::Result<Self> {
-        Self::parse(
-            &read_resource(directory, "MAPHEAD.WL6")?,
-            &read_resource(directory, "GAMEMAPS.WL6")?,
-            &read_resource(directory, "VSWAP.WL6")?,
-            &read_resource(directory, "VGAGRAPH.WL6")?,
-            &read_resource(directory, "VGAHEAD.WL6")?,
-            &read_resource(directory, "VGADICT.WL6")?,
-        )
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
-    }
-
     /// Validate the index files and load the available levels.
     ///
     /// # Errors
@@ -288,12 +264,6 @@ impl DataSet {
         self.levels.get(index)
     }
 
-    /// VSWAP chunk index where sprite data begins.
-    #[must_use]
-    pub const fn spr_start(&self) -> u16 {
-        self.spr_start
-    }
-
     /// Wall texture as an RGBA image (opaque).
     #[must_use]
     pub fn wall_image(&self, wall_id: u16, palette: &[(u8, u8, u8)]) -> Option<Image> {
@@ -358,13 +328,7 @@ fn parse_levels(maphead: &[u8], gamemaps: &[u8]) -> Result<Vec<RawLevel>> {
         if tiles.len() != MAP_W * MAP_H || objects.len() != MAP_W * MAP_H {
             return Err(ParseError("level plane bad size"));
         }
-        levels.push(RawLevel {
-            index: levels.len(),
-            episode: levels.len() / 10,
-            name,
-            tiles,
-            objects,
-        });
+        levels.push(RawLevel { name, tiles, objects });
     }
     Ok(levels)
 }

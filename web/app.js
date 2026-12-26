@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Dirk Nehring <dnehring@gmx.net>
 // SPDX-License-Identifier: AGPL-3.0-only
 
+// The order expected by the App constructor.
 const FILES = [
   "MAPHEAD.WL6",
   "GAMEMAPS.WL6",
@@ -12,7 +13,10 @@ const FILES = [
   "AUDIOHED.WL6",
 ];
 
-async function fetchBuffer(name) {
+// The version that index.html requests this script with.
+const { search: version } = new URL(import.meta.url);
+
+async function fetchFile(name) {
   const response = await fetch(`resources/${name}`);
   if (!response.ok) {
     throw new Error(`HTTP ${response.status} fetching resources/${name}`);
@@ -20,39 +24,28 @@ async function fetchBuffer(name) {
   return new Uint8Array(await response.arrayBuffer());
 }
 
+async function loadApp() {
+  const { default: init, App } = await import(`./pkg/welf_wasm.js${version}`);
+  await init({ module_or_path: `pkg/welf_wasm_bg.wasm${version}` });
+  return App;
+}
+
 try {
-  const [{ default: init, App }, buffers] = await Promise.all([
-    import("./pkg/welf_wasm.js"),
-    Promise.all(FILES.map(fetchBuffer)),
-  ]);
-  await init("./pkg/welf_wasm_bg.wasm?v=1");
-  const app = new App();
-  app.load(buffers);
-  const volumeControl = document.getElementById("volume-control");
+  const [App, ...files] = await Promise.all([loadApp(), ...FILES.map(fetchFile)]);
+  const app = new App(files);
+
   const volume = document.getElementById("volume");
-  const volumeLevel = document.getElementById("volume-level");
-  if (volumeControl && volume instanceof HTMLInputElement && volumeLevel instanceof HTMLOutputElement) {
-    volume.addEventListener("input", () => {
-      app.set_volume(volume.valueAsNumber);
-      volumeLevel.value = `${volume.value}%`;
-    });
-    volumeControl.addEventListener("mousedown", (event) => {
+  volume.addEventListener("input", () => app.set_volume(volume.valueAsNumber));
+  // Keep slider clicks and keys, except for Escape, away from the game.
+  const control = document.getElementById("volume-control");
+  control.addEventListener("mousedown", (event) => event.stopPropagation());
+  control.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") {
       event.stopPropagation();
-    });
-    volumeControl.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape") {
-        event.stopPropagation();
-      }
-    });
-  }
+    }
+  });
 } catch (error) {
   console.error("Welfenstein 3D failed to start:", error);
-  const loadError = document.getElementById("load-error");
-  const overlay = document.getElementById("overlay");
-  if (loadError) {
-    loadError.hidden = false;
-  }
-  if (overlay) {
-    overlay.hidden = true;
-  }
+  document.getElementById("load-error-reason").textContent = error.message ?? error;
+  document.getElementById("load-error").hidden = false;
 }

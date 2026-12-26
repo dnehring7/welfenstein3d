@@ -6,12 +6,12 @@
 use welf_assets::{Image, pics};
 use welf_core::VIEW_WIDTH;
 use welf_core::game::Game;
-use welf_core::map::{Cell, LevelGrid, TextureKind};
+use welf_core::map::{Cell, TextureKind};
 use welf_core::math::Vec2;
 use welf_core::pickups::PickupKind;
 use welf_core::weapon::WeaponType;
 
-use crate::glyph;
+use crate::{Canvas, glyph};
 
 /// Status rail height in logical pixels at the base resolution.
 pub const HUD_HEIGHT: u32 = 34;
@@ -36,45 +36,43 @@ const WARNING: [u8; 4] = [253, 158, 111, 255];
 /// Background color for recessed HUD elements.
 const INSET: [u8; 4] = [10, 23, 29, 255];
 
-/// Paint a rectangular span on the logical status rail.
-fn rect(pixels: &mut [[u8; 4]], x: usize, y: usize, w: usize, h: usize, color: [u8; 4]) {
-    for row in pixels.as_chunks_mut::<HUD_WIDTH>().0.iter_mut().skip(y).take(h) {
-        row[x..x + w].fill(color);
+impl Canvas<'_> {
+    /// Fill a rectangle.
+    fn rect(&mut self, x: usize, y: usize, w: usize, h: usize, color: [u8; 4]) {
+        for row in self.rows().skip(y).take(h) {
+            row[x..x + w].fill(color);
+        }
     }
-}
 
-/// Draw the pixel font at an integer scale on the status rail.
-fn text(pixels: &mut [[u8; 4]], x: usize, y: usize, value: &str, scale: usize, color: [u8; 4]) {
-    for (i, ch) in value.chars().enumerate() {
-        for row in 0..5 {
-            for col in 0..3 {
-                if glyph(ch, row, col) {
-                    rect(pixels, x + (i * 4 + col) * scale, y + row * scale, scale, scale, color);
+    /// Draw the pixel font at an integer scale.
+    fn text(&mut self, x: usize, y: usize, value: &str, scale: usize, color: [u8; 4]) {
+        for (i, ch) in value.chars().enumerate() {
+            for row in 0..5 {
+                for col in (0..3).filter(|&col| glyph(ch, row, col)) {
+                    self.rect(x + (i * 4 + col) * scale, y + row * scale, scale, scale, color);
                 }
             }
         }
     }
 }
 
-/// Draw the shared health, ammo and score rail at the viewport width.
+/// Fill the canvas with the health, ammo and score rail.
 pub fn draw_hud(
-    frame: &mut [u8],
-    width: usize,
-    height: usize,
+    canvas: &mut Canvas<'_>,
     game: &Game,
     portraits: &[Option<Image>; pics::HUD_PORTRAITS.len()],
 ) {
-    let mut rail = vec![[17, 34, 41, 255]; HUD_WIDTH * RAIL_HEIGHT];
-    rect(&mut rail, 0, 0, HUD_WIDTH, 1, [55, 121, 119, 255]);
+    let mut pixels = vec![[17, 34, 41, 255]; HUD_WIDTH * RAIL_HEIGHT];
+    let mut rail = Canvas { pixels: &mut pixels, width: HUD_WIDTH, height: RAIL_HEIGHT };
+    rail.rect(0, 0, HUD_WIDTH, 1, [55, 121, 119, 255]);
 
     let player = game.player();
     let portrait_index =
         if player.is_dead() { 7 } else { (100.0 - player.health.ceil()) as usize / 16 };
     if let Some(portrait) = &portraits[portrait_index] {
-        let pixels = portrait.pixels.as_chunks::<4>().0;
-        for (y, row) in pixels.chunks_exact(portrait.width).enumerate() {
-            let start = (y + 1) * HUD_WIDTH + 12;
-            rail[start..start + row.len()].copy_from_slice(row);
+        let source = portrait.pixels.as_chunks::<4>().0.chunks_exact(portrait.width);
+        for (row, source) in rail.rows().skip(1).zip(source) {
+            row[12..12 + source.len()].copy_from_slice(source);
         }
     }
 
@@ -83,15 +81,15 @@ pub fn draw_hud(
     let map_visible = game.minimap_visible();
     let (ammo_left, score_left) = if map_visible { (130, 174) } else { (136, 218) };
     for x in [45, ammo_left, score_left] {
-        rect(&mut rail, x, 5, 1, 24, [51, 79, 82, 255]);
+        rail.rect(x, 5, 1, 24, [51, 79, 82, 255]);
     }
-    text(&mut rail, 53, 7, "HEALTH", 1, LABEL);
-    text(&mut rail, 53, 15, &format!("{:.0}", player.health.ceil()), 2, TEXT);
-    rect(&mut rail, 83, 21, 43, 3, INSET);
-    rect(&mut rail, 83, 21, (43.0 * health).round() as usize, 3, health_color);
+    rail.text(53, 7, "HEALTH", 1, LABEL);
+    rail.text(53, 15, &format!("{:.0}", player.health.ceil()), 2, TEXT);
+    rail.rect(83, 21, 43, 3, INSET);
+    rail.rect(83, 21, (43.0 * health).round() as usize, 3, health_color);
     let ammo_x = ammo_left + 8;
-    text(&mut rail, ammo_x, 7, "AMMO", 1, LABEL);
-    text(&mut rail, ammo_x, 15, &player.ammo.to_string(), 2, TEXT);
+    rail.text(ammo_x, 7, "AMMO", 1, LABEL);
+    rail.text(ammo_x, 15, &player.ammo.to_string(), 2, TEXT);
     let weapon = match game.weapon().current {
         WeaponType::Knife => "KNIFE",
         WeaponType::Pistol => "PISTOL",
@@ -99,35 +97,30 @@ pub fn draw_hud(
         WeaponType::Chaingun => "CHAIN",
     };
     let (weapon_x, weapon_y) = if map_visible { (ammo_x, 26) } else { (178, 15) };
-    text(&mut rail, weapon_x, weapon_y, weapon, 1, LABEL);
+    rail.text(weapon_x, weapon_y, weapon, 1, LABEL);
     if player.has_key {
         let (key_x, key_y) = if map_visible { (ammo_x + 20, 7) } else { (178, 23) };
-        text(&mut rail, key_x, key_y, "KEY", 1, WARNING);
+        rail.text(key_x, key_y, "KEY", 1, WARNING);
     }
     let score = format!("{:06}", game.score());
     let score_scale = if map_visible && score.len() > 6 { 1 } else { 2 };
-    text(&mut rail, score_left + 8, 7, "SCORE", 1, LABEL);
-    text(&mut rail, score_left + 8, 15, &score, score_scale, TEXT);
+    rail.text(score_left + 8, 7, "SCORE", 1, LABEL);
+    rail.text(score_left + 8, 15, &score, score_scale, TEXT);
 
-    let stride = width * 4;
-    for (y, source) in rail.as_chunks::<HUD_WIDTH>().0.iter().enumerate() {
+    let (width, height) = (canvas.width, canvas.height);
+    for (y, source) in rail.rows().enumerate() {
         let start = (y * height).div_ceil(RAIL_HEIGHT);
         let end = ((y + 1) * height).div_ceil(RAIL_HEIGHT);
-        let rows = &mut frame[start * stride..end * stride];
-        if let Some((first, rest)) = rows.split_at_mut_checked(stride) {
-            for (x, pixel) in first.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let rows = &mut canvas.pixels[start * width..end * width];
+        if let Some((first, rest)) = rows.split_at_mut_checked(width) {
+            for (x, pixel) in first.iter_mut().enumerate() {
                 *pixel = source[x * HUD_WIDTH / width];
             }
-            for row in rest.chunks_exact_mut(stride) {
+            for row in rest.chunks_exact_mut(width) {
                 row.copy_from_slice(first);
             }
         }
     }
-}
-
-/// Convert an offset on the overlay to a tile-space position, with forward up.
-fn map_position(origin: Vec2, forward: Vec2, right: Vec2, x: f32, y: f32) -> Vec2 {
-    origin + right * x - forward * y
 }
 
 /// Color used for each collectible category on the minimap.
@@ -146,206 +139,156 @@ const fn pickup_color(kind: PickupKind) -> [u8; 4] {
 }
 
 /// Blend the overlay while preserving the alpha of the playfield.
-fn blend(pixel: &mut [u8], rgb: [u8; 3], opacity: u16) {
+fn blend(pixel: &mut [u8; 4], rgb: [u8; 3], opacity: u16) {
     for (channel, map) in pixel.iter_mut().zip(rgb) {
         *channel = ((u16::from(*channel) * (255 - opacity) + u16::from(map) * opacity) / 255) as u8;
     }
 }
 
-/// Draw a round marker at a pixel offset from the center, clipped to the map.
-fn draw_map_dot(
-    frame: &mut [u8],
-    width: usize,
-    map_center: Vec2,
-    offset: Vec2,
-    map_radius_squared: f32,
-    marker_radius: f32,
-    color: [u8; 4],
-) {
-    if offset.dot(offset) > map_radius_squared {
-        return;
+/// Round map with the player in the center and their heading up.
+struct Dial {
+    /// Center in canvas pixels.
+    center: Vec2,
+    /// Radius in pixels.
+    radius: f32,
+    /// Tiles per pixel.
+    scale: f32,
+    /// Player position in the level.
+    origin: Vec2,
+    /// Level direction shown as up.
+    forward: Vec2,
+    /// Level direction shown to the right.
+    right: Vec2,
+}
+
+impl Dial {
+    /// Level position shown at a pixel offset from the center.
+    fn position_at(&self, x: f32, y: f32) -> Vec2 {
+        self.origin + self.right * (x * self.scale) - self.forward * (y * self.scale)
     }
-    let center = map_center + offset;
-    let marker_radius_squared = marker_radius * marker_radius;
-    for y in (center.y - marker_radius).floor() as usize..(center.y + marker_radius).ceil() as usize
-    {
-        for x in
-            (center.x - marker_radius).floor() as usize..(center.x + marker_radius).ceil() as usize
-        {
-            let pixel = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
-            let from_marker = pixel - center;
-            let from_map = pixel - map_center;
-            if from_marker.dot(from_marker) <= marker_radius_squared
-                && from_map.dot(from_map) <= map_radius_squared
-            {
-                let i = (y * width + x) * 4;
-                frame[i..i + 4].copy_from_slice(&color);
+
+    /// Mark a level position with a round dot, clipped to the dial.
+    fn dot(&self, canvas: &mut Canvas<'_>, position: Vec2, radius: f32, color: [u8; 4]) {
+        let delta = position - self.origin;
+        let offset =
+            Vec2::new(delta.dot(self.right) / self.scale, -delta.dot(self.forward) / self.scale);
+        let inside = |offset: Vec2, radius: f32| offset.dot(offset) <= radius * radius;
+        if !inside(offset, self.radius) {
+            return;
+        }
+        let center = self.center + offset;
+        let span =
+            |center: f32| (center - radius).floor() as usize..(center + radius).ceil() as usize;
+        for y in span(center.y) {
+            for x in span(center.x) {
+                let pixel = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+                if inside(pixel - center, radius) && inside(pixel - self.center, self.radius) {
+                    *canvas.pixel(x, y) = color;
+                }
             }
         }
     }
 }
 
-/// Draw cyan rings at pushable walls and secret elevator entrances.
-fn draw_secret_markers(
-    frame: &mut [u8],
-    width: usize,
-    grid: &LevelGrid,
-    map_center: Vec2,
-    radius_squared: f32,
-    marker_radius: f32,
-    project: impl Fn(Vec2) -> Vec2,
-) {
-    for (x, y) in grid.secret_passages() {
-        let offset = project(Vec2::new(x as f32 + 0.5, y as f32 + 0.5));
-        draw_map_dot(
-            frame,
-            width,
-            map_center,
-            offset,
-            radius_squared,
-            marker_radius,
-            SECRET_MARKER,
-        );
-        draw_map_dot(frame, width, map_center, offset, radius_squared, marker_radius - 1.5, INSET);
+/// Background color and opacity of the map at a level position.
+fn map_color(game: &Game, position: Vec2) -> ([u8; 3], u16) {
+    let grid = game.grid();
+    match grid.cell_at(position.x.floor() as i32, position.y.floor() as i32) {
+        Some(Cell::Wall(_) | Cell::MovingWall) => ([11, 21, 24], 210),
+        Some(Cell::Door(texture, index)) if grid.doors[index].blocks() => match texture {
+            TextureKind::LockedDoor | TextureKind::ExitDoor => ([225, 160, 91], 220),
+            _ => ([106, 224, 184], 198),
+        },
+        Some(_) => ([111, 145, 132], 210),
+        None => ([7, 15, 20], 210),
     }
 }
 
-/// Draw the 13.5-tile minimap against the lower-right border of the frame.
-pub fn draw_minimap(
-    frame: &mut [u8],
-    width: usize,
-    height: usize,
-    view_height: usize,
-    game: &Game,
-) {
-    let diameter = (view_height * 60 / 100).min(width * 28 / 100);
+/// Draw the 13.5-tile minimap against the lower-right border of the canvas.
+pub fn draw_minimap(canvas: &mut Canvas<'_>, view_height: usize, game: &Game) {
+    let diameter = (view_height * 60 / 100).min(canvas.width * 28 / 100);
     if diameter < 12 {
         return;
     }
-    let left = width - diameter;
-    let top = height - diameter;
+    let left = canvas.width - diameter;
+    let top = canvas.height - diameter;
     let radius = diameter as f32 * 0.5;
-    let radius_squared = radius * radius;
-    let ring = (radius * 0.045).max(1.0);
-    let inner_radius_squared = (radius - ring) * (radius - ring);
-    let enemy_marker_radius = ((diameter as f32 * 0.012).clamp(1.0, 6.0) * 0.8).max(1.0);
-    let scale = 13.5 / radius;
     let player = game.player();
     let forward = player.facing();
-    let right = Vec2::new(-forward.y, forward.x);
-    let grid = game.grid();
-    for y in 0..diameter {
+    let dial = Dial {
+        center: Vec2::new(left as f32 + radius, top as f32 + radius),
+        radius,
+        scale: 13.5 / radius,
+        origin: player.position,
+        forward,
+        right: Vec2::new(-forward.y, forward.x),
+    };
+    let inner_radius = radius - (radius * 0.045).max(1.0);
+    for (y, row) in canvas.rows().skip(top).enumerate() {
         let dy = y as f32 + 0.5 - radius;
-        for x in 0..diameter {
+        for (x, pixel) in row[left..].iter_mut().enumerate() {
             let dx = x as f32 + 0.5 - radius;
             let distance_squared = dx * dx + dy * dy;
-            if distance_squared > radius_squared {
+            if distance_squared > radius * radius {
                 continue;
             }
-            let offset = ((top + y) * width + left + x) * 4;
-            let pixel = &mut frame[offset..offset + 4];
-            let (rgb, opacity) = if distance_squared >= inner_radius_squared {
+            let (rgb, opacity) = if distance_squared >= inner_radius * inner_radius {
                 ([94, 181, 170], 210)
             } else {
-                let point = map_position(player.position, forward, right, dx * scale, dy * scale);
-                let cell = grid.cell_at(point.x.floor() as i32, point.y.floor() as i32);
-                match cell {
-                    Some(Cell::Wall(_) | Cell::MovingWall) => ([11, 21, 24], 210),
-                    Some(Cell::Door(texture, index)) if grid.doors[index].blocks() => {
-                        if matches!(texture, TextureKind::LockedDoor | TextureKind::ExitDoor) {
-                            ([225, 160, 91], 220)
-                        } else {
-                            ([106, 224, 184], 198)
-                        }
-                    }
-                    Some(_) => ([111, 145, 132], 210),
-                    None => ([7, 15, 20], 210),
-                }
+                map_color(game, dial.position_at(dx, dy))
             };
             blend(pixel, rgb, opacity);
         }
     }
 
-    let map_center = Vec2::new(left as f32 + radius, top as f32 + radius);
-    let project = |position| {
-        let delta: Vec2 = position - player.position;
-        Vec2::new(delta.dot(right) / scale, -delta.dot(forward) / scale)
-    };
-    let secret_radius = (diameter as f32 * 0.018).clamp(2.0, 7.0);
-    draw_secret_markers(frame, width, grid, map_center, radius_squared, secret_radius, project);
+    let size = diameter as f32;
+    let secret_radius = (size * 0.018).clamp(2.0, 7.0);
+    for (x, y) in game.grid().secret_passages() {
+        let position = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+        dial.dot(canvas, position, secret_radius, SECRET_MARKER);
+        dial.dot(canvas, position, secret_radius - 1.5, INSET);
+    }
+    let marker_radius = ((size * 0.012).clamp(1.0, 6.0) * 0.8).max(1.0);
     for pickup in game.pickups().iter().filter(|pickup| !pickup.taken) {
-        draw_map_dot(
-            frame,
-            width,
-            map_center,
-            project(pickup.position),
-            radius_squared,
-            enemy_marker_radius,
-            pickup_color(pickup.kind),
-        );
+        dial.dot(canvas, pickup.position, marker_radius, pickup_color(pickup.kind));
     }
     for enemy in game.enemies().iter().filter(|enemy| enemy.is_alive()) {
-        draw_map_dot(
-            frame,
-            width,
-            map_center,
-            project(enemy.position),
-            radius_squared,
-            enemy_marker_radius,
-            ENEMY_MARKER,
-        );
+        dial.dot(canvas, enemy.position, marker_radius, ENEMY_MARKER);
     }
-    let player_radius = (diameter as f32 * 0.016).clamp(1.5, 8.0);
-    let center_offset = Vec2::default();
-    draw_map_dot(
-        frame,
-        width,
-        map_center,
-        center_offset,
-        radius_squared,
-        player_radius + 1.0,
-        INSET,
-    );
-    draw_map_dot(
-        frame,
-        width,
-        map_center,
-        center_offset,
-        radius_squared,
-        player_radius,
-        PLAYER_MARKER,
-    );
+    let player_radius = (size * 0.016).clamp(1.5, 8.0);
+    dial.dot(canvas, player.position, player_radius + 1.0, INSET);
+    dial.dot(canvas, player.position, player_radius, PLAYER_MARKER);
 }
 
 #[cfg(test)]
 mod tests {
     use std::{path::Path, sync::Arc};
 
-    use welf_assets::DataSet;
     use welf_core::input::InputState;
 
     use super::*;
+
+    /// Dimensions of the frames drawn by these tests.
+    const SIZE: (u32, u32) = (800, 400);
 
     #[test]
     fn minimap_projects_forward_and_right_relative_to_player() {
         let origin = Vec2::new(5.5, 8.5);
         let east = Vec2::new(1.0, 0.0);
         let south = Vec2::new(0.0, 1.0);
-        assert_eq!(map_position(origin, east, south, 0.0, -2.0), Vec2::new(7.5, 8.5));
-        assert_eq!(
-            map_position(origin, south, Vec2::new(-1.0, 0.0), 0.0, -2.0),
-            Vec2::new(5.5, 10.5)
-        );
-        assert_eq!(
-            map_position(origin, south, Vec2::new(-1.0, 0.0), 2.0, 0.0),
-            Vec2::new(3.5, 8.5)
-        );
+        let position_at = |forward, right, x, y| {
+            let dial = Dial { center: origin, radius: 9.0, scale: 0.5, origin, forward, right };
+            dial.position_at(x, y)
+        };
+        assert_eq!(position_at(east, south, 0.0, -4.0), Vec2::new(7.5, 8.5));
+        assert_eq!(position_at(south, east * -1.0, 0.0, -4.0), Vec2::new(5.5, 10.5));
+        assert_eq!(position_at(south, east * -1.0, 4.0, 0.0), Vec2::new(3.5, 8.5));
     }
 
     #[test]
     #[ignore = "requires registered WL6 files in web/resources/"]
     fn minimap_displays_a_wall_twelve_tiles_ahead() {
-        let mut dataset = DataSet::read_from(Path::new("../../web/resources")).unwrap();
+        let mut dataset = welf_assets::read_resources(Path::new("../../web/resources")).unwrap().0;
         let level = &mut dataset.levels[0];
         level.tiles.fill(107);
         level.objects.fill(0);
@@ -353,9 +296,9 @@ mod tests {
         level.tiles[32 * 64 + 44] = 1;
         let game = Game::new(Arc::new(dataset));
 
-        let (width, height) = (800, 400);
+        let (width, height) = (SIZE.0 as usize, SIZE.1 as usize);
         let mut frame = [0, 0, 0, 255].repeat(width * height);
-        draw_minimap(&mut frame, width, height, height, &game);
+        draw_minimap(&mut Canvas::new(&mut frame, SIZE), height, &game);
         let pixel = |x, y| frame.as_chunks::<4>().0[y * width + x];
         assert_eq!(pixel(688, 288), PLAYER_MARKER);
         assert_eq!(pixel(692, 288), INSET);
@@ -368,7 +311,7 @@ mod tests {
     #[test]
     #[ignore = "requires registered WL6 files in web/resources/"]
     fn minimap_marks_secret_walls_until_pushed_and_keeps_elevator_markers() {
-        let mut dataset = DataSet::read_from(Path::new("../../web/resources")).unwrap();
+        let mut dataset = welf_assets::read_resources(Path::new("../../web/resources")).unwrap().0;
         let level = &mut dataset.levels[0];
         level.tiles.fill(140);
         level.objects.fill(0);
@@ -378,18 +321,18 @@ mod tests {
         level.tiles[32 * 64 + 36] = 100;
         level.tiles[32 * 64 + 37] = 107;
         let mut game = Game::new(Arc::new(dataset));
-        game.start(0, true);
+        game.start(0);
 
-        let (width, height) = (800, 400);
+        let (width, height) = (SIZE.0 as usize, SIZE.1 as usize);
         let mut frame = [0, 0, 0, 255].repeat(width * height);
         let marker = |frame: &[u8], y: usize| frame.as_chunks::<4>().0[y * width + 691];
-        draw_minimap(&mut frame, width, height, height, &game);
+        draw_minimap(&mut Canvas::new(&mut frame, SIZE), height, &game);
         assert_eq!(marker(&frame, 280), SECRET_MARKER);
         assert_eq!(marker(&frame, 255), SECRET_MARKER);
 
         game.update(1.0 / 60.0, &mut InputState { interact_pressed: true, ..Default::default() });
         frame.fill(0);
-        draw_minimap(&mut frame, width, height, height, &game);
+        draw_minimap(&mut Canvas::new(&mut frame, SIZE), height, &game);
         assert_ne!(marker(&frame, 280), SECRET_MARKER);
         assert_eq!(marker(&frame, 255), SECRET_MARKER);
     }
@@ -397,7 +340,7 @@ mod tests {
     #[test]
     #[ignore = "requires registered WL6 files in web/resources/"]
     fn minimap_tracks_moving_and_defeated_enemies() {
-        let mut dataset = DataSet::read_from(Path::new("../../web/resources")).unwrap();
+        let mut dataset = welf_assets::read_resources(Path::new("../../web/resources")).unwrap().0;
         let level = &mut dataset.levels[0];
         level.tiles.fill(107);
         level.objects.fill(0);
@@ -406,12 +349,12 @@ mod tests {
         level.objects[32 * 64 + 41] = 108; // Guard, starts beyond firing range.
         level.objects[32 * 64 + 48] = 108; // Guard outside the minimap.
         let mut game = Game::new(Arc::new(dataset));
-        game.start(0, true);
+        game.start(0);
 
-        let (width, height) = (800, 400);
+        let (width, height) = (SIZE.0 as usize, SIZE.1 as usize);
         let render = |game: &Game| {
             let mut frame = [0, 0, 0, 255].repeat(width * height);
-            draw_minimap(&mut frame, width, height, height, game);
+            draw_minimap(&mut Canvas::new(&mut frame, SIZE), height, game);
             frame
         };
         let pixel = |frame: &[u8], x, y| frame.as_chunks::<4>().0[y * width + x];
@@ -438,7 +381,7 @@ mod tests {
     #[test]
     #[ignore = "requires registered WL6 files in web/resources/"]
     fn minimap_distinguishes_pickups_and_removes_collected_items() {
-        let mut dataset = DataSet::read_from(Path::new("../../web/resources")).unwrap();
+        let mut dataset = welf_assets::read_resources(Path::new("../../web/resources")).unwrap().0;
         let level = &mut dataset.levels[0];
         level.tiles.fill(140);
         level.objects.fill(0);
@@ -449,11 +392,11 @@ mod tests {
         level.objects[32 * 64 + 41] = 50;
         level.objects[32 * 64 + 44] = 55;
         let mut game = Game::new(Arc::new(dataset));
-        game.start(0, true);
+        game.start(0);
 
-        let (width, height) = (800, 400);
+        let (width, height) = (SIZE.0 as usize, SIZE.1 as usize);
         let mut frame = [0, 0, 0, 255].repeat(width * height);
-        draw_minimap(&mut frame, width, height, height, &game);
+        draw_minimap(&mut Canvas::new(&mut frame, SIZE), height, &game);
         let pixel = |frame: &[u8], y: usize| frame.as_chunks::<4>().0[y * width + 688];
         for (y, kind) in [
             (271, PickupKind::Key),
@@ -470,7 +413,7 @@ mod tests {
         }
         assert!(game.player().has_key);
         frame.fill(0);
-        draw_minimap(&mut frame, width, height, height, &game);
+        draw_minimap(&mut Canvas::new(&mut frame, SIZE), height, &game);
         assert!(!frame.as_chunks::<4>().0.contains(&pickup_color(PickupKind::Key)));
         assert!(frame.as_chunks::<4>().0.contains(&pickup_color(PickupKind::FoodBowl)));
         for _ in 0..150 {
